@@ -1,0 +1,33 @@
+-- Splunk SPL queries for identity detections.
+-- Each query is preceded by a "-- rule:" line naming the matching Sigma rule file.
+
+-- rule: okta_impossible_travel
+index=okta sourcetype="okta:log" eventType="user.session.start" outcome.result=SUCCESS
+| sort 0 actor.alternateId _time
+| streamstats current=f last(_time) AS prev_time last(client.geographicalContext.country) AS prev_country last(client.geographicalContext.city) AS prev_city by actor.alternateId
+| eval gap_minutes=round((_time-prev_time)/60, 1)
+| where isnotnull(prev_country) AND client.geographicalContext.country!=prev_country AND gap_minutes<=60
+| table _time actor.alternateId prev_city prev_country client.geographicalContext.city client.geographicalContext.country gap_minutes client.ipAddress
+
+-- rule: entra_id_impossible_travel
+index=azure sourcetype="azure:aad:signin" ResultType=0
+| sort 0 UserPrincipalName _time
+| streamstats current=f last(_time) AS prev_time last(Location) AS prev_location by UserPrincipalName
+| eval gap_minutes=round((_time-prev_time)/60, 1)
+| where isnotnull(prev_location) AND Location!=prev_location AND gap_minutes<=60
+| table _time UserPrincipalName prev_location Location gap_minutes IPAddress AppDisplayName
+
+-- rule: okta_mfa_fatigue_push_bombing
+index=okta sourcetype="okta:log" eventType="user.authentication.auth_via_mfa"
+| eval denied=if(match(outcome.result, "^(FAILURE|DENY)$"), 1, 0), approved=if(outcome.result="SUCCESS", 1, 0)
+| bin _time span=10m
+| stats sum(denied) AS denied_pushes sum(approved) AS approved_pushes values(client.ipAddress) AS src_ips by _time actor.alternateId
+| where denied_pushes>=5 AND approved_pushes>=1
+| table _time actor.alternateId denied_pushes approved_pushes src_ips
+
+-- rule: entra_id_password_spray_lockouts
+index=azure sourcetype="azure:aad:signin" ResultType IN (50126, 50053, 50055, 50057)
+| bin _time span=30m
+| stats dc(UserPrincipalName) AS targeted_users count AS failures values(UserPrincipalName) AS users values(ResultType) AS result_codes by _time IPAddress
+| where targeted_users>10
+| sort - targeted_users

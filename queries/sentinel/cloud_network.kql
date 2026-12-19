@@ -1,0 +1,28 @@
+// Microsoft Sentinel KQL queries for AWS CloudTrail and DNS detections.
+
+// rule: aws_iam_privilege_escalation
+AWSCloudTrail
+| where EventSource == "iam.amazonaws.com" and isempty(ErrorCode)
+| where EventName in ("AttachUserPolicy", "AttachRolePolicy", "AttachGroupPolicy", "PutUserPolicy", "PutRolePolicy", "PutGroupPolicy", "CreatePolicyVersion", "SetDefaultPolicyVersion", "CreateAccessKey", "AddUserToGroup", "UpdateAssumeRolePolicy")
+| where UserIdentityArn !contains "terraform" and UserIdentityArn !contains "AWSCloudFormation"
+| project TimeGenerated, EventName, UserIdentityArn, SourceIpAddress, UserAgent, RequestParameters, AWSRegion
+
+// rule: aws_s3_suspicious_bulk_download
+AWSCloudTrail
+| where EventSource == "s3.amazonaws.com" and EventName in ("GetObject", "ListObjects", "ListObjectsV2")
+| where UserIdentityType != "AWSService"
+| extend Bucket = tostring(parse_json(RequestParameters).bucketName), Key = tostring(parse_json(RequestParameters).key)
+| summarize ObjectReads = count(), DistinctObjects = dcount(Key), Buckets = dcount(Bucket), SourceIPs = make_set(SourceIpAddress)
+        by UserIdentityArn, bin(TimeGenerated, 1h)
+| where ObjectReads > 1000
+| sort by ObjectReads desc
+
+// rule: dns_tunneling_long_subdomains
+DnsEvents
+| where QueryType in ("A", "AAAA", "TXT", "NULL", "CNAME")
+| where Name !endswith ".cloudfront.net" and Name !endswith ".akamaiedge.net"
+| extend QueryLength = strlen(Name)
+| extend ParentDomain = strcat(tostring(split(Name, ".")[-2]), ".", tostring(split(Name, ".")[-1]))
+| summarize QueryCount = count(), UniqueQueries = dcount(Name), MaxQueryLength = max(QueryLength) by ClientIP, ParentDomain, bin(TimeGenerated, 10m)
+| where QueryCount > 100 and MaxQueryLength > 50
+| sort by QueryCount desc

@@ -1,0 +1,32 @@
+title: Okta Impossible Travel Between Successful Logins
+id: 4b1e6a52-7c3d-4f0e-9a21-6d8f3c5b1e70
+status: stable
+description: Detects a user authenticating successfully to Okta from two distant locations within a time window that makes physical travel implausible, which often indicates stolen credentials or session token misuse.
+references:
+    - https://developer.okta.com/docs/reference/api/system-log/
+    - https://attack.mitre.org/techniques/T1078/004/
+author: Rama Chandra Hemanth Sankaramanchi
+date: 2026-11-10
+tags:
+    - attack.initial_access
+    - attack.defense_evasion
+    - attack.persistence
+    - attack.privilege_escalation
+    - attack.t1078.004
+logsource:
+    product: okta
+    service: okta
+detection:
+    selection:
+        eventType: user.session.start
+        outcome.result: SUCCESS
+    filter_known_egress:
+        client.ipAddress|cidr:
+            - '10.0.0.0/8'
+            - '192.168.0.0/16'
+    condition: selection and not filter_known_egress | count(client.geographicalContext.country) by actor.alternateId > 1
+    timeframe: 1h
+falsepositives:
+    - Corporate VPN egress changes during an active session
+    - Mobile carriers routing traffic through distant gateways
+level: high

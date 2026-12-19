@@ -1,0 +1,41 @@
+title: AWS IAM Privilege Escalation API Calls
+id: 8b4f2d16-9c37-4e50-a8b6-2f1d7c5e3a09
+status: stable
+description: Detects successful IAM API calls that can grant additional privileges, such as attaching administrator policies, creating new access keys for other users, or publishing new policy versions.
+references:
+    - https://attack.mitre.org/techniques/T1098/001/
+    - https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html
+author: Rama Chandra Hemanth Sankaramanchi
+date: 2026-11-18
+tags:
+    - attack.persistence
+    - attack.privilege_escalation
+    - attack.t1098.001
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: iam.amazonaws.com
+        eventName:
+            - AttachUserPolicy
+            - AttachRolePolicy
+            - AttachGroupPolicy
+            - PutUserPolicy
+            - PutRolePolicy
+            - PutGroupPolicy
+            - CreatePolicyVersion
+            - SetDefaultPolicyVersion
+            - CreateAccessKey
+            - AddUserToGroup
+            - UpdateAssumeRolePolicy
+    filter_failed:
+        errorCode|exists: true
+    filter_automation:
+        userIdentity.arn|contains:
+            - 'terraform'
+            - 'AWSCloudFormation'
+    condition: selection and not filter_failed and not filter_automation
+falsepositives:
+    - Administrators onboarding users or rotating credentials outside infrastructure automation
+level: medium

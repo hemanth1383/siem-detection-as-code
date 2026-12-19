@@ -1,0 +1,29 @@
+title: Kerberoasting RC4 Service Ticket Requests
+id: 7c3e1b94-2f58-4d6a-a1e9-5b0c8d7f4a26
+status: stable
+description: Detects a single account requesting Kerberos service tickets for many distinct service principal names using RC4 encryption, which is typical of offline service account password cracking.
+references:
+    - https://attack.mitre.org/techniques/T1558/003/
+author: Rama Chandra Hemanth Sankaramanchi
+date: 2026-11-14
+tags:
+    - attack.credential_access
+    - attack.t1558.003
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4769
+        TicketEncryptionType: '0x17'
+        Status: '0x0'
+    filter_machine_accounts:
+        ServiceName|endswith: '$'
+    filter_krbtgt:
+        ServiceName: krbtgt
+    condition: selection and not filter_machine_accounts and not filter_krbtgt | count(ServiceName) by TargetUserName > 5
+    timeframe: 15m
+falsepositives:
+    - Legacy applications that still request RC4 tickets
+    - Vulnerability scanners enumerating SPNs
+level: high

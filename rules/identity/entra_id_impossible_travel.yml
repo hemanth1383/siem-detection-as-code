@@ -1,0 +1,26 @@
+title: Microsoft Entra ID Impossible Travel Sign-In
+id: 9d2c7f18-3a64-4b5e-8c07-1f4e9a6b2d35
+status: stable
+description: Detects successful Entra ID sign-ins for the same account from different countries within a short window, based on sign-in logs forwarded to the SIEM.
+references:
+    - https://learn.microsoft.com/entra/identity/monitoring-health/concept-sign-ins
+    - https://attack.mitre.org/techniques/T1078/004/
+author: Rama Chandra Hemanth Sankaramanchi
+date: 2026-11-10
+tags:
+    - attack.initial_access
+    - attack.t1078.004
+logsource:
+    product: azure
+    service: signinlogs
+detection:
+    selection:
+        ResultType: '0'
+    filter_service_accounts:
+        UserType: ServicePrincipal
+    condition: selection and not filter_service_accounts | count(Location) by UserPrincipalName > 1
+    timeframe: 1h
+falsepositives:
+    - Users switching between corporate VPN regions
+    - Cloud proxies that present egress addresses in other countries
+level: high

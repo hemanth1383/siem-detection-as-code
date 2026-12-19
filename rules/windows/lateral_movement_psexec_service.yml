@@ -1,0 +1,29 @@
+title: PsExec Style Service Installation on Remote Host
+id: 6e1c8a35-4d72-4b98-9a0e-7f3b5c2d1a64
+status: stable
+description: Detects installation of a Windows service whose name or image path matches PsExec or renamed copies, which is frequently used for remote execution and lateral movement.
+references:
+    - https://attack.mitre.org/techniques/T1569/002/
+    - https://attack.mitre.org/techniques/T1021/002/
+author: Rama Chandra Hemanth Sankaramanchi
+date: 2026-11-21
+tags:
+    - attack.execution
+    - attack.lateral_movement
+    - attack.t1569.002
+    - attack.t1021.002
+logsource:
+    product: windows
+    service: system
+detection:
+    selection_event:
+        EventID: 7045
+    selection_service:
+        - ServiceName|startswith: 'PSEXESVC'
+        - ImagePath|contains: 'PSEXESVC'
+        - ServiceName|startswith: 'PAExec'
+        - ServiceName|startswith: 'RemCom'
+    condition: selection_event and selection_service
+falsepositives:
+    - Administrators using PsExec for approved remote maintenance
+level: high

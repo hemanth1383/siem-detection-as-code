@@ -1,0 +1,34 @@
+-- Splunk SPL queries for Windows endpoint detections.
+
+-- rule: kerberoasting_rc4_service_ticket_requests
+index=wineventlog sourcetype="WinEventLog:Security" EventCode=4769 Ticket_Encryption_Type=0x17 Status=0x0
+| where NOT match(Service_Name, "\$$") AND Service_Name!="krbtgt"
+| bin _time span=15m
+| stats dc(Service_Name) AS distinct_spns values(Service_Name) AS spns values(Client_Address) AS src by _time Account_Name
+| where distinct_spns>5
+
+-- rule: lsass_credential_dumping_process_access
+index=sysmon sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=10 TargetImage="*\\lsass.exe"
+| where GrantedAccess IN ("0x1010", "0x1410", "0x1438", "0x143a", "0x1fffff")
+| where NOT match(SourceImage, "(?i)\\(MsMpEng|csrss|wininit|services|wmiprvse|svchost)\.exe$")
+| table _time host SourceImage SourceProcessId TargetImage GrantedAccess CallTrace
+
+-- rule: encoded_powershell_command
+index=sysmon sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1 (Image="*\\powershell.exe" OR Image="*\\pwsh.exe")
+| where match(CommandLine, "(?i)\s-(e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s")
+| table _time host User ParentImage Image CommandLine
+
+-- rule: lateral_movement_psexec_service
+index=wineventlog sourcetype="WinEventLog:System" EventCode=7045
+| where match(Service_Name, "(?i)^(PSEXESVC|PAExec|RemCom)") OR match(ImagePath, "(?i)PSEXESVC")
+| table _time host Service_Name ImagePath Service_Type Start_Type Account_Name
+
+-- rule: lateral_movement_wmi_remote_process
+index=sysmon sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1 ParentImage="*\\WmiPrvSE.exe"
+| where NOT match(Image, "(?i)\\(WmiApSrv|mofcomp|scrcons)\.exe$")
+| table _time host User ParentImage Image CommandLine
+
+-- rule: persistence_scheduled_task_creation
+index=sysmon sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1 Image="*\\schtasks.exe" CommandLine="*/create*"
+| where match(CommandLine, "(?i)(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\ProgramData\\|powershell|rundll32)")
+| table _time host User ParentImage CommandLine

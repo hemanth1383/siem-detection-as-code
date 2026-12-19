@@ -1,0 +1,29 @@
+title: Suspicious Bulk S3 Object Download
+id: 3d7a5e82-1b46-4c09-8e2f-6a9c4b1d7e53
+status: stable
+description: Detects a single principal reading an unusually large number of S3 objects or listing buckets repeatedly in a short period, which can indicate data collection ahead of exfiltration.
+references:
+    - https://attack.mitre.org/techniques/T1530/
+author: Rama Chandra Hemanth Sankaramanchi
+date: 2026-11-20
+tags:
+    - attack.collection
+    - attack.t1530
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: s3.amazonaws.com
+        eventName:
+            - GetObject
+            - ListObjects
+            - ListObjectsV2
+    filter_replication:
+        userIdentity.type: AWSService
+    condition: selection and not filter_replication | count() by userIdentity.arn > 1000
+    timeframe: 1h
+falsepositives:
+    - Analytics jobs and backup tooling that read many objects
+    - Data migration activities
+level: medium

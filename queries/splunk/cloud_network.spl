@@ -1,0 +1,24 @@
+-- Splunk SPL queries for AWS CloudTrail and DNS detections.
+
+-- rule: aws_iam_privilege_escalation
+index=aws sourcetype="aws:cloudtrail" eventSource="iam.amazonaws.com" errorCode=""
+  eventName IN (AttachUserPolicy, AttachRolePolicy, AttachGroupPolicy, PutUserPolicy, PutRolePolicy, PutGroupPolicy, CreatePolicyVersion, SetDefaultPolicyVersion, CreateAccessKey, AddUserToGroup, UpdateAssumeRolePolicy)
+| where NOT match(userIdentity.arn, "(?i)(terraform|AWSCloudFormation)")
+| table _time eventName userIdentity.arn userIdentity.type sourceIPAddress userAgent requestParameters.userName requestParameters.roleName requestParameters.policyArn awsRegion
+
+-- rule: aws_s3_suspicious_bulk_download
+index=aws sourcetype="aws:cloudtrail" eventSource="s3.amazonaws.com" eventName IN (GetObject, ListObjects, ListObjectsV2) userIdentity.type!=AWSService
+| bin _time span=1h
+| stats count AS object_reads dc(requestParameters.key) AS distinct_objects dc(requestParameters.bucketName) AS buckets values(sourceIPAddress) AS src_ips by _time userIdentity.arn
+| where object_reads>1000
+| sort - object_reads
+
+-- rule: dns_tunneling_long_subdomains
+index=dns (record_type IN (A, AAAA, TXT, NULL, CNAME))
+| eval query_length=len(query)
+| rex field=query "(?<parent_domain>[^.]+\.[^.]+)$"
+| where NOT match(query, "(?i)\.(cloudfront\.net|akamaiedge\.net)$")
+| bin _time span=10m
+| stats count AS query_count dc(query) AS unique_queries max(query_length) AS max_query_length by _time src_ip parent_domain
+| where query_count>100 AND max_query_length>50
+| sort - query_count

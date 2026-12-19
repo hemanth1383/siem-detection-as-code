@@ -1,0 +1,27 @@
+title: Remote Process Creation Through WMI
+id: 0a5f7d29-6c83-4e14-b7a2-8d1e9f4c6b38
+status: stable
+description: Detects processes spawned by the WMI provider host, which indicates remote execution through Win32_Process Create over WMI.
+references:
+    - https://attack.mitre.org/techniques/T1047/
+author: Rama Chandra Hemanth Sankaramanchi
+date: 2026-11-22
+tags:
+    - attack.execution
+    - attack.lateral_movement
+    - attack.t1047
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        ParentImage|endswith: '\WmiPrvSE.exe'
+    filter_expected:
+        Image|endswith:
+            - '\WmiApSrv.exe'
+            - '\mofcomp.exe'
+            - '\scrcons.exe'
+    condition: selection and not filter_expected
+falsepositives:
+    - Management products that run inventory scripts through WMI
+level: medium

@@ -1,0 +1,48 @@
+// Microsoft Sentinel KQL queries for Windows endpoint detections.
+
+// rule: kerberoasting_rc4_service_ticket_requests
+SecurityEvent
+| where EventID == 4769 and TicketEncryptionType == "0x17" and Status == "0x0"
+| where ServiceName !endswith "$" and ServiceName != "krbtgt"
+| summarize DistinctSpns = dcount(ServiceName), Spns = make_set(ServiceName), Sources = make_set(IpAddress) by TargetUserName, bin(TimeGenerated, 15m)
+| where DistinctSpns > 5
+
+// rule: lsass_credential_dumping_process_access
+Event
+| where Source == "Microsoft-Windows-Sysmon" and EventID == 10
+| extend TargetImage = tostring(EventData.TargetImage), SourceImage = tostring(EventData.SourceImage), GrantedAccess = tostring(EventData.GrantedAccess)
+| where TargetImage endswith "\\lsass.exe"
+| where GrantedAccess in ("0x1010", "0x1410", "0x1438", "0x143a", "0x1fffff")
+| where SourceImage !endswith "\\MsMpEng.exe" and SourceImage !endswith "\\csrss.exe" and SourceImage !endswith "\\wininit.exe"
+| project TimeGenerated, Computer, SourceImage, TargetImage, GrantedAccess
+
+// rule: encoded_powershell_command
+Event
+| where Source == "Microsoft-Windows-Sysmon" and EventID == 1
+| extend Image = tostring(EventData.Image), CommandLine = tostring(EventData.CommandLine), ParentImage = tostring(EventData.ParentImage)
+| where Image endswith "\\powershell.exe" or Image endswith "\\pwsh.exe"
+| where CommandLine matches regex @"(?i)\s-(e|en|enc|encodedcommand)\s"
+| project TimeGenerated, Computer, ParentImage, Image, CommandLine
+
+// rule: lateral_movement_psexec_service
+Event
+| where EventLog == "System" and EventID == 7045
+| extend ServiceName = tostring(EventData.ServiceName), ImagePath = tostring(EventData.ImagePath)
+| where ServiceName startswith "PSEXESVC" or ServiceName startswith "PAExec" or ServiceName startswith "RemCom" or ImagePath contains "PSEXESVC"
+| project TimeGenerated, Computer, ServiceName, ImagePath
+
+// rule: lateral_movement_wmi_remote_process
+Event
+| where Source == "Microsoft-Windows-Sysmon" and EventID == 1
+| extend Image = tostring(EventData.Image), ParentImage = tostring(EventData.ParentImage), CommandLine = tostring(EventData.CommandLine)
+| where ParentImage endswith "\\WmiPrvSE.exe"
+| where not(Image endswith "\\WmiApSrv.exe" or Image endswith "\\mofcomp.exe" or Image endswith "\\scrcons.exe")
+| project TimeGenerated, Computer, ParentImage, Image, CommandLine
+
+// rule: persistence_scheduled_task_creation
+Event
+| where Source == "Microsoft-Windows-Sysmon" and EventID == 1
+| extend Image = tostring(EventData.Image), CommandLine = tostring(EventData.CommandLine), ParentImage = tostring(EventData.ParentImage)
+| where Image endswith "\\schtasks.exe" and CommandLine has "/create"
+| where CommandLine has_any ("\\AppData\\", "\\Temp\\", "\\Users\\Public\\", "\\ProgramData\\", "powershell", "rundll32")
+| project TimeGenerated, Computer, ParentImage, CommandLine

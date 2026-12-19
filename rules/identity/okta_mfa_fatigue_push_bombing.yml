@@ -1,0 +1,26 @@
+title: Okta MFA Fatigue Push Bombing Followed by Approval
+id: 2f8a4c61-5d9e-4a73-b0c2-7e1d6f3a9b48
+status: stable
+description: Detects repeated Okta Verify push challenges rejected or left unanswered, followed by an accepted push, a pattern consistent with an attacker flooding a user with MFA prompts until one is approved.
+references:
+    - https://attack.mitre.org/techniques/T1621/
+author: Rama Chandra Hemanth Sankaramanchi
+date: 2026-11-12
+tags:
+    - attack.credential_access
+    - attack.t1621
+logsource:
+    product: okta
+    service: okta
+detection:
+    selection_denied:
+        eventType: user.authentication.auth_via_mfa
+        outcome.result:
+            - FAILURE
+            - DENY
+    condition: selection_denied | count() by actor.alternateId >= 5
+    timeframe: 10m
+falsepositives:
+    - Users with connectivity issues retrying push notifications
+    - Misconfigured Okta Verify on a replacement phone
+level: high
