@@ -2,6 +2,32 @@
 
 A pack of MITRE ATT&CK-mapped Sigma detection rules with matching Splunk SPL and Microsoft Sentinel KQL queries, analyst triage playbooks, and a validation suite that runs in CI.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Sources["Log sources"]
+        S1[Okta and Microsoft Entra ID]
+        S2[Windows Security, System, and Sysmon]
+        S3[AWS CloudTrail]
+        S4[DNS logs]
+    end
+    Sources --> R["rules/<br/>Sigma YAML tagged with MITRE ATT&CK"]
+    R --> Q1["queries/splunk/<br/>SPL searches"]
+    R --> Q2["queries/sentinel/<br/>KQL queries"]
+    R --> P["playbooks/<br/>triage, containment, escalation, closure"]
+    R --> V[tools/validate_rules.py]
+    Q1 --> V
+    Q2 --> V
+    P --> V
+    V -->|all checks pass| OK[CI passes]
+    V -->|schema, ATT&CK tag, mapping, or syntax errors| F[CI fails with a list of problems]
+    Q1 --> D[Splunk correlation search]
+    Q2 --> E[Sentinel analytics rule]
+    P --> D
+    P --> E
+```
+
 ## Layout
 
 ```
